@@ -50,7 +50,10 @@
     cloudflare: "https://precise-bradley-eco-bulletin.trycloudflare.com",
     ngrok: "https://indirectly-kind-crappie.ngrok-free.app"
   };
-  const TARGET_PATH = "/menu/";
+
+  // Rutas de destino según el origen del acceso
+  const DEFAULT_MENU_PATH = "/menu/";
+  const FLOTA_CONDUCTOR_PATH = "/flota-control/conductor.php"; // <-- Ajusta el nombre de la carpeta si es distinto
   const PROBE_PATH = "/Tickets_REVESOL/logo-empresa.png";
 
   const statusEl = document.getElementById("status");
@@ -65,6 +68,20 @@
 
   const urlParams = new URLSearchParams(window.location.search);
   const isAdminMode = urlParams.get("admin") === "true" || window.location.hash === "#admin";
+
+  // Calcula dinámicamente si debe ir al menú general o directo a la vista del conductor con su patente
+  function getDestinationPath() {
+    const patente = urlParams.get("patente");
+    const app = urlParams.get("app");
+
+    if (patente) {
+      return `${FLOTA_CONDUCTOR_PATH}?patente=${encodeURIComponent(patente.trim().toUpperCase())}`;
+    }
+    if (app === "flota") {
+      return FLOTA_CONDUCTOR_PATH;
+    }
+    return DEFAULT_MENU_PATH;
+  }
 
   function cleanHost(h) {
     h = (h || "").trim().replace(/\/+$/, "");
@@ -99,10 +116,7 @@
       };
 
       const timer = setTimeout(() => finish(false), timeoutMs);
-
-      // Carga exitosa del logo PNG
       img.onload = () => finish(true);
-      // Falla si el servidor no responde o si Cloudflare entrega HTML de error (Error 1033)
       img.onerror = () => finish(false);
 
       img.src = `${base.replace(/\/+$/, "")}${PROBE_PATH}?_t=${Date.now()}`;
@@ -123,7 +137,7 @@
         }
       }, timeoutMs);
 
-      fetch(`${base.replace(/\/+$/, "")}${TARGET_PATH}`, {
+      fetch(`${base.replace(/\/+$/, "")}${DEFAULT_MENU_PATH}`, {
         method: "GET",
         mode: "no-cors",
         cache: "no-store",
@@ -147,36 +161,37 @@
     });
   }
 
- function redirect(base, label) {
-  if (isCancelled) return;
-  const url = base.replace(/\/+$/, "") + TARGET_PATH;
-  statusEl.textContent = `Conectando por ${label}...`;
-  manualBtn.href = url;
-  manualBtn.style.display = "inline-block";
-  spinner.style.display = "none";
+  function redirect(base, label) {
+    if (isCancelled) return;
+    const finalPath = getDestinationPath();
+    const url = base.replace(/\/+$/, "") + finalPath;
 
-  // Si la ruta elegida es Ngrok, forzamos la cookie antes de abrir la página
-  if (base.includes("ngrok")) {
-    // Petición con la cabecera que indica a Ngrok que el usuario ya validó la advertencia
-    fetch(url, {
-      method: "GET",
-      mode: "no-cors",
-      headers: { "ngrok-skip-browser-warning": "true" }
-    }).finally(() => {
-      setTimeout(() => {
-        if (!isCancelled) window.location.replace(url);
-      }, 300);
-    });
-    return;
-  }
+    statusEl.textContent = `Conectando por ${label}...`;
+    manualBtn.href = url;
+    manualBtn.style.display = "inline-block";
+    spinner.style.display = "none";
 
-  // Redirección normal para Red Local y Cloudflare
-  setTimeout(() => {
-    if (!isCancelled) {
-      window.location.replace(url);
+    // Si la ruta elegida es Ngrok, forzamos la cookie antes de abrir la página
+    if (base.includes("ngrok")) {
+      fetch(url, {
+        method: "GET",
+        mode: "no-cors",
+        headers: { "ngrok-skip-browser-warning": "true" }
+      }).finally(() => {
+        setTimeout(() => {
+          if (!isCancelled) window.location.replace(url);
+        }, 300);
+      });
+      return;
     }
-  }, 250);
-}
+
+    // Redirección normal para Red Local y Cloudflare
+    setTimeout(() => {
+      if (!isCancelled) {
+        window.location.replace(url);
+      }
+    }, 250);
+  }
 
   function showFailure() {
     spinner.style.display = "none";
